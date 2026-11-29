@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta name="app-version" content="1.3.0">
+<meta name="app-version" content="1.7.0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e3a31">
@@ -104,6 +104,15 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 .stat th { color: var(--muted); font-weight: 600; font-size: 11px; }
 .stat td.l, .stat th.l { text-align: left; }
 .sit { display: block; width: 100%; margin-top: 5px; border: 1px solid var(--gold); background: rgba(230,197,110,.12); color: var(--gold); border-radius: 7px; font-size: 11px; font-weight: 700; padding: 4px 0; }
+.rr { cursor: pointer; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.mcard { width: 100%; max-width: 380px; background: #134a3d; border: 2px solid var(--gold); border-radius: 16px; padding: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.mcard h3 { margin: 0 0 8px; text-align: center; font-size: 20px; color: var(--gold); }
+.mcard .mr { display: flex; justify-content: space-between; font-size: 14px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+.mcard .mr b { color: var(--ink); }
+.mcard .mt { text-align: center; font-size: 14px; margin: 0 0 8px; line-height: 1.6; }
+.mcard .big { margin-top: 12px; }
+.rk td.me { color: var(--gold); font-weight: 800; }
 .hot { color: var(--gold); font-weight: 800; }
 .dstat { font-size: 13px; line-height: 1.7; }
 .dstat b { color: var(--gold); font-size: 15px; }
@@ -120,7 +129,7 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><b>ブラックジャック練習帳</b><span>持ち点 <b id="pts">0</b> ／ 残り<b id="left">-</b>枚</span></div>
+  <div class="top"><b>ブラックジャック練習帳</b><span>持ち点 <b id="pts">0</b> ／ 終了まであと<b id="left">-</b>枚</span></div>
 
   <section class="panel" id="setup" aria-label="設定">
     <div class="set"><label>ルール</label>
@@ -135,9 +144,8 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
       <div class="set" style="margin-top:6px"><label>デッキ</label><div class="seg" id="decksSeg"><button type="button" data-v="6">6デッキ</button><button type="button" data-v="8">8デッキ</button></div></div>
       <div class="set"><label>ソフト17</label><div class="seg" id="h17Seg"><button type="button" data-v="0">親はスタンド</button><button type="button" data-v="1">親はヒット</button></div></div>
       <div class="set"><label>ガイド</label><div class="seg" id="guideSeg"><button type="button" data-v="1">あり</button><button type="button" data-v="0">なし</button></div></div>
-      <div class="set"><label>持ち点</label><div class="seg" id="startSeg"><button type="button" data-v="500">500</button><button type="button" data-v="1000">1,000</button><button type="button" data-v="3000">3,000</button><button type="button" data-v="5000">5,000</button><button type="button" data-v="10000">1万</button></div></div>
       <div class="set"><label>ペア配当</label><div class="seg" id="oddsSeg"><button type="button" data-v="5">5倍</button><button type="button" data-v="8">8倍</button><button type="button" data-v="11">11倍</button></div></div>
-      <button type="button" class="ghost" id="ptsReset">持ち点を最初に戻す(成績もリセット)</button>
+      <button type="button" class="ghost" id="ptsReset">このゲームをやめて最初から(記録されません)</button>
     </details>
   </section>
 
@@ -148,9 +156,19 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     <div class="seats" id="seats"></div>
   </section>
 
+  <section class="panel" aria-label="ランキング">
+    <details open>
+      <summary>ランキング(1ゲームごとの結果)</summary>
+      <p class="mdesc" style="margin-top:6px">持ち点1,000からスタートして、持ち点がなくなるか「ここで終了して記録」を押すと、そのゲームの結果が残ります。</p>
+      <div class="seg" id="rankSeg" style="margin:6px 0"><button type="button" data-v="chips">最終持ち点順</button><button type="button" data-v="rate">勝率順</button><button type="button" data-v="streak">連勝順</button></div>
+      <div id="rank"></div>
+      <button type="button" class="ghost" id="rankClear" style="margin-top:8px">ランキングを消す</button>
+    </details>
+  </section>
+
   <section class="panel" aria-label="成績">
     <details open>
-      <summary>成績(親のバースト率・各席の勝率)</summary>
+      <summary>いまのゲームの成績(親のバースト率・各席の勝率)</summary>
       <div class="dstat" id="dstat"></div>
       <div id="stat"></div>
     </details>
@@ -165,14 +183,14 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
       <p><b>親2枚持ち:</b> 親は表1枚と伏せ1枚を持って始めます。親の表がAか10点札のときは、すぐに伏せ札を確認し、ブラックジャックならその場で終わります(最初の賭けだけを失い、自分もBJなら引き分け)。表がAのときは「インシュランス」(賭けの半額、親がBJなら2倍で戻る)が選べます。</p>
       <p><b>親1枚:</b> 親は最初は表の1枚だけ。全員が終わってから、親が2枚目を引きます。親のあとからのBJでは、最初の賭けだけを失い、ダブルやスプリットで追加した分は戻ります。</p>
       <p><b>フリー(フリーベット):</b> 親は2枚持ちです。ハードの合計9・10・11の最初の2枚は<b>無料でダブル</b>(追加の賭け不要。勝てば2倍、負けても最初の賭けだけ)。10点札以外のペアは<b>無料でスプリット</b>(増えた手の賭けは無料。勝てば払い戻しがあり、負けても失いません)。10点札のペアのスプリットは、通常どおり賭けが必要です。親がちょうど<b>22</b>でバストしたとき、バストしていないプレイヤーの手はすべて引き分けになります(ブラックジャックは3:2のまま)。</p>
-      <p><b>持ち点:</b> 「くわしい設定」で最初の持ち点を選べます。ベットは持ち点から払い、持ち点が足りないときはダブル・スプリット・インシュランスが選べません。持ち点が10を切るとゲーム終了です。「持ち点を最初に戻す」で、持ち点と成績が最初の状態に戻ります。</p>
+      <p><b>ゲームの終わり(ワンセット):</b> 次のどれかで1ゲームが終わります。①持ち点がなくなったとき ②カードを使い切ったとき(カットカードまで進んだ、ラウンドの終わり。画面上の「終了まであと〇枚」が0になったとき) ③「ここで終了して記録する」を押したとき。終わったときに、終了のお知らせが出ます。そこで「新しいゲームを始める」か「ランキングを見る」を選べます。<br><b>持ち点とランキング:</b> 持ち点は毎回1,000からスタートです(比べやすいよう固定です)。ベットは持ち点から払い、足りないときはダブル・スプリット・インシュランスが選べません。持ち点がなくなる(ベットできなくなる)とそのゲームは終了し、結果がランキングに残ります。途中でやめたいときは「ここで終了して記録する」を押すと、その時点の持ち点で記録されます。ランキングは最終持ち点順・勝率順・連勝順で見られます(勝率は引き分けを除く、自分の席のみ)。「このゲームをやめて最初から」は記録されません。</p>
       <p><b>エニーペア:</b> 自分の席の最初の2枚が同じ数字(ペア)になるかへのサイドベットです。「エニーペア」ボタンで かける/なし を選び、＋−で賭けポイントを(ふつうのベットとは別に)決めます。当たると賭け×配当(「くわしい設定」で5・8・11倍)が増え、外れると賭けを失います。配ったらすぐに決まります。</p>
       <p><b>外馬:</b> 「おまかせ」の席についている「外馬」を押すと、その席の手に便乗して賭けられます(自分の席にはできません)。外馬をつけた席が1つでもあると、画面下に外馬用の賭けポイントが出て、ふつうのベットとは別に決められます。結果はその席の最初の手に従い、勝てば賭けと同額、ブラックジャックなら1.5倍です。その席がダブルやスプリットをしても、外馬の賭けは増えません。</p>
       <p><b>成績:</b> 親のバースト率(全体と直近10回)と、各席の勝・負・分け・勝率(引き分けを除く)を出します。連勝は3連勝から表示します。</p>
       <p><b>ガイド:</b> 「ガイドあり」のときは、いまの手で期待値がいちばん高い操作(ベーシックストラテジー)のボタンが金色に光ります。最初から「なし」にして、💡ボタンでヒントだけ見ることもできます。</p>
     </details>
   </section>
-<div class="appver" style="text-align:center;font-size:11px;color:#8fb3a6;padding:2px 0 28px;opacity:.85">ブラックジャック練習帳 バージョン 1.3.0(2026-11-28)</div>
+<div class="appver" style="text-align:center;font-size:11px;color:#8fb3a6;padding:2px 0 28px;opacity:.85">ブラックジャック練習帳 バージョン 1.7.0(2026-11-29)</div>
 </div>
 
 <div class="dock" id="dock"><div class="in">
@@ -181,10 +199,11 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     <div class="stake sub" id="sideRow"><button type="button" class="tog" id="anyTog">エニーペア</button><button type="button" id="sbDn">−</button><div class="amt"><span id="sbAmt">10</span></div><button type="button" id="sbUp">＋</button></div>
     <div class="stake sub" id="obRow" hidden><span class="lab">外馬のベット</span><button type="button" id="obDn">−</button><div class="amt"><span id="obAmt">10</span></div><button type="button" id="obUp">＋</button></div>
     <button type="button" class="big" id="dealBtn">配る</button>
+    <button type="button" class="ghost" id="cashBtn" style="width:100%;margin-top:8px" hidden>ここで終了して記録する</button>
   </div>
   <div id="dOver" hidden>
-    <p class="over">持ち点がなくなりました。ゲーム終了です。</p>
-    <button type="button" class="big" id="restartBtn">持ち点を戻して、新しいゲーム</button>
+    <p class="over">ゲーム終了です。結果はランキングに記録されました。</p>
+    <button type="button" class="big" id="restartBtn">新しいゲームを始める(持ち点1,000)</button>
   </div>
   <div id="dIns" hidden>
     <div class="two"><button type="button" class="big" data-a="ins-yes">かける</button><button type="button" class="big" style="background:rgba(0,0,0,.3);color:var(--ink)" data-a="ins-no">かけない</button></div>
@@ -193,6 +212,13 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     <div class="acts"><button type="button" data-a="hit">ヒット</button><button type="button" data-a="stand">スタンド</button><button type="button" data-a="dbl">ダブル</button><button type="button" data-a="split">スプリット</button><button type="button" class="hint" id="hintBtn" aria-label="ヒント">💡</button></div>
   </div>
   <div id="dWait" hidden><button type="button" class="big" disabled style="opacity:.4">進行中…</button></div>
+</div></div>
+
+<div class="modal" id="modal" hidden><div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <h3 id="mTitle">ゲーム終了</h3>
+  <div id="mBody"></div>
+  <button type="button" class="big" id="mNew">新しいゲームを始める</button>
+  <button type="button" class="ghost" id="mRank" style="width:100%;margin-top:8px;padding:12px">ランキングを見る</button>
 </div></div>
 
 <script>
@@ -288,8 +314,14 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   if (!S.roles.includes('me')) { const i = S.roles.findIndex((r) => r !== 'off'); S.roles[i < 0 ? 0 : i] = 'me'; }
   S.bet = Math.max(10, Math.min(1000, Math.round((Number(S.bet) || 10) / 10) * 10));
   S.decks = S.decks === 8 ? 8 : 6; S.h17 = S.h17 ? 1 : 0; S.guide = S.guide === 0 ? 0 : 1;
-  S.start = [500, 1000, 3000, 5000, 10000].includes(S.start) ? S.start : 1000;
-  if (!isFinite(Number(S.chips)) || S.chips === undefined || S.chips === null) S.chips = S.start; S.chips = Number(S.chips);
+  const START = 1000;
+  delete S.start;
+  if (!isFinite(Number(S.chips)) || S.chips === undefined || S.chips === null) S.chips = START; S.chips = Number(S.chips);
+  const freshGame = () => ({ rounds: 0, w: 0, l: 0, p: 0, cur: 0, best: 0, modes: [], recorded: false, dR: 0, dB: 0, dBJ: 0, myBJ: 0, dbl: 0, spl: 0, anyN: 0, anyW: 0, s3: 0, lcur: 0, lbest: 0, peak: START, low: START });
+  S.game = (S.game && typeof S.game.rounds === 'number') ? Object.assign(freshGame(), S.game) : freshGame();
+  if (!Array.isArray(S.rank)) S.rank = [];
+  S.ended = !!S.ended;
+  S.rankSort = ['chips', 'rate', 'streak'].includes(S.rankSort) ? S.rankSort : 'chips';
   S.sbet = Math.max(10, Math.min(1000, Math.round((Number(S.sbet) || 10) / 10) * 10));
   S.obet = Math.max(10, Math.min(1000, Math.round((Number(S.obet) || 10) / 10) * 10));
   S.any = S.any === 1 ? 1 : 0; S.odds = [5, 8, 11].includes(S.odds) ? S.odds : 11;
@@ -389,7 +421,7 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     $('sbAmt').textContent = S.any ? S.sbet : 'なし'; $('sbAmt').style.opacity = S.any ? 1 : .5; $('obAmt').textContent = S.obet;
     $('anyTog').classList.toggle('on', !!S.any); $('anyTog').textContent = 'エニーペア';
     $('obRow').hidden = !S.outer.some((v, i) => v && S.roles[i] === 'cpu');
-    $('left').textContent = shoe.length ? Math.max(0, shoe.length - pos) : S.decks * 52;
+    $('left').textContent = shoe.length ? Math.max(0, cutAt - pos) : Math.floor(S.decks * 52 * 0.75);
     $('mdesc').textContent = MODES[S.mode];
     $('betAmt').textContent = S.bet;
     // dealer
@@ -421,8 +453,49 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     // setup state
     const idle = !busy;
     const sync = (id, v) => document.querySelectorAll('#' + id + ' button').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.v) === String(v) ? 'true' : 'false'); b.disabled = !idle; });
-    sync('modeSeg', S.mode); sync('nSeg', S.roles.filter((r) => r !== 'off').length); sync('decksSeg', S.decks); sync('h17Seg', S.h17); sync('guideSeg', S.guide); sync('startSeg', S.start); sync('oddsSeg', S.odds);
-    renderStats();
+    sync('modeSeg', S.mode); sync('nSeg', S.roles.filter((r) => r !== 'off').length); sync('decksSeg', S.decks); sync('h17Seg', S.h17); sync('guideSeg', S.guide); sync('rankSeg', S.rankSort); sync('oddsSeg', S.odds);
+    renderStats(); renderRank(); $('cashBtn').hidden = !(S.game.rounds > 0);
+  }
+  const fmtRank = () => {
+    const k = S.rankSort, f = (r) => (r.w + r.l ? r.w / (r.w + r.l) : 0);
+    const arr = S.rank.slice().sort((a, b) => k === 'rate' ? (f(b) - f(a)) || (b.rounds - a.rounds) : (k === 'streak' ? (b.best - a.best) || (b.chips - a.chips) : (b.chips - a.chips) || (f(b) - f(a))));
+    return arr;
+  };
+  let openRank = 0;
+  const MN = { h2: '親2枚持ち', h1: '親1枚', free: 'フリー' };
+  function rankDetail(r) {
+    const pc = (a, b) => (b ? Math.round((a / b) * 1000) / 10 + '%' : '-'), n = (v) => (v === undefined ? '-' : v);
+    const tot = r.w + r.l + r.p, net = r.chips - 1000;
+    const rows = [
+      ['日時', r.at + (r.end === 'bust' ? '(持ち点がなくなって終了)' : (r.end === 'shoe' ? '(カードを使い切って終了)' : '(途中で終了して記録)'))],
+      ['ルール', (r.modes || '').split(',').filter(Boolean).map((m) => MN[m] || m).join('・') || '-'],
+      ['ゲーム数', r.rounds + '回'],
+      ['勝-負-分', r.w + '-' + r.l + '-' + r.p + '(自分の席ごとの結果)'],
+      ['勝率(分け除く)', pc(r.w, r.w + r.l)],
+      ['タイ(引き分け)率', pc(r.p, tot)],
+      ['最終持ち点', r.chips.toLocaleString('ja-JP') + '(' + (net > 0 ? '+' : '') + net + ')'],
+      ['最高/最低の持ち点', n(r.peak) + ' / ' + n(r.low)],
+      ['親のバースト', r.dR === undefined ? '-' : r.dB + '回 / ' + r.dR + '回(' + pc(r.dB, r.dR) + ')'],
+      ['親のブラックジャック', n(r.dBJ) + '回'],
+      ['自分のブラックジャック', n(r.myBJ) + '回'],
+      ['最高連勝', (r.best || 0) + '連勝'],
+      ['3連勝以上の連チャン', n(r.s3) + '回'],
+      ['最高連敗', n(r.lbest) + '連敗'],
+      ['ダブル / スプリット', n(r.dbl) + '回 / ' + n(r.spl) + '回'],
+      ['エニーペア的中', r.anyN ? r.anyW + '/' + r.anyN + '回(' + pc(r.anyW, r.anyN) + ')' : '賭けなし']
+    ];
+    return '<div style="background:rgba(0,0,0,.25);border-radius:8px;margin:4px 0 8px;padding:6px 10px;text-align:left;font-size:12px;line-height:1.9">' + rows.map((x) => '<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(255,255,255,.07)"><span style="color:var(--muted)">' + x[0] + '</span><b style="color:var(--ink);text-align:right">' + x[1] + '</b></div>').join('') + '</div>';
+  }
+  function renderRank() {
+    const arr = fmtRank();
+    if (!arr.length) { $('rank').innerHTML = '<p style="font-size:12px;color:var(--muted);margin:6px 0 0">まだ記録がありません。</p>'; return; }
+    let h = '<table class="stat rk"><tr><th>順位</th><th>最終持ち点</th><th>勝率</th><th>最高連勝</th><th>回数</th><th class="l">日時</th></tr>';
+    arr.slice(0, 10).forEach((r, i) => {
+      const me = r.id === S.lastRec ? ' class="me"' : '';
+      h += '<tr class="rr" data-id="' + r.id + '"><td' + me + '>' + (me ? '★' : '') + (i + 1) + '位</td><td' + me + '>' + r.chips.toLocaleString('ja-JP') + '</td><td>' + (r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 1000) / 10 + '%' : '-') + '</td><td>' + (r.best || '-') + '</td><td>' + r.rounds + '</td><td class="l" style="font-size:10px">' + r.at + (r.end === 'bust' ? ' 終' : (r.end === 'shoe' ? ' 枚' : '')) + '</td></tr>';
+    });
+    $('rank').innerHTML = h.replace(/(<tr class="rr" data-id="(\d+)">[\s\S]*?<\/tr>)/g, (m, tr, id) => tr + (Number(id) === openRank ? '<tr><td colspan="6" style="padding:0">' + rankDetail(arr.find((x) => String(x.id) === id)) + '</td></tr>' : '')) + '</table>' + (arr.length > 10 ? '<p style="font-size:11px;color:var(--muted);margin:4px 0 0">上位10件を表示(記録は50件まで)</p>' : '') + '<p style="font-size:11px;color:var(--muted);margin:4px 0 0">行をタップすると、くわしい内容が出ます ／ ★=今回の記録 ／ 「終」=持ち点がなくなって終了 ／ 「枚」=カードを使い切って終了</p>';
+    $('cashBtn').hidden = !(S.game.rounds > 0);
   }
   function renderStats() {
     const st = S.stats, pc = (a, b) => (b ? Math.round((a / b) * 1000) / 10 + '%' : '-');
@@ -449,12 +522,12 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   async function startRound() {
     if (busy) return;
     if (!S.roles.includes('me')) { setMsg('自分の席を1つ以上えらんでください'); return; }
-    if (S.chips < 10) { gameOver(); return; }
+    if (S.chips < 10 || S.ended) { endGame(S.game.recorded ? null : 'bust'); return; }
     const meN = S.roles.filter((r) => r === 'me').length, obN = S.roles.filter((r, i) => r === 'cpu' && S.outer[i]).length;
     const need = (S.bet + (S.any ? S.sbet : 0)) * meN + S.obet * obN;
     if (S.chips < need) { setMsg('持ち点が足りません(必要 ' + need + ' / 持ち点 ' + S.chips + ')'); setNote('ベットを下げるか、自分の席・外馬を減らしてください'); return; }
     busy = true; setNote('');
-    if (!shoe.length || pos >= cutAt) { newShoe(); if (G) setNote('カットカードが出たので、シューを切り直しました'); }
+    if (!shoe.length) newShoe();
     const C = cfgNow();
     G = { cfg: C, B: S.bet, OB: S.obet, dealer: { cards: [] }, holeHidden: false, cur: null, outer: S.outer.map((v, i) => !!v && S.roles[i] === 'cpu'), seats: S.roles.map((r) => ({ role: r, hands: r === 'off' ? [] : [newHand(true)], insBet: 0, insTxt: '', insCls: '', anyTxt: '', anyCls: '', obTxt: '', obCls: '' })) };
     const order = [0, 1, 2, 3, 4, 5].filter((i) => S.roles[i] !== 'off');
@@ -468,6 +541,7 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
       order.forEach((i) => {
         const seat = G.seats[i]; if (seat.role !== 'me') return;
         const c = seat.hands[0].cards;
+        S.game.anyN++; if (c[0].r === c[1].r) S.game.anyW++;
         if (c[0].r === c[1].r) { const w = S.sbet * S.odds; S.chips += w; seat.anyTxt = 'エニーペア +' + w; seat.anyCls = 'w'; }
         else { S.chips -= S.sbet; seat.anyTxt = 'エニーペア −' + S.sbet; seat.anyCls = 'l'; }
       });
@@ -601,6 +675,12 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
         seat.obTxt = '外馬 ' + (o > 0 ? '+' : '') + o; seat.obCls = o > 0 ? 'w' : (o < 0 ? 'l' : 'p');
         S.chips += o; round += o;
       }
+      if (seat.role === 'me' && seat.hands.length) {
+        const g = S.game;
+        if (handNet > 0) { g.w++; g.cur++; g.lcur = 0; g.best = Math.max(g.best, g.cur); if (g.cur === 3) g.s3++; } else if (handNet < 0) { g.l++; g.cur = 0; g.lcur++; g.lbest = Math.max(g.lbest, g.lcur); } else g.p++;
+        seat.hands.forEach((h) => { if (h.bj) g.myBJ++; if (h.doubled) g.dbl++; });
+        g.spl += seat.hands.length - 1;
+      }
       if (seat.role === 'me') {
         if (seat.insBet && dBJ) { const w = seat.insBet * 2; sum += w; seat.insTxt = 'インシュランス +' + w; seat.insCls = 'w'; }
         else if (seat.insBet) sum -= seat.insBet;
@@ -609,21 +689,51 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
     });
     // 親のバースト率(親が実際に引ききった/BJだったゲームだけ数える)
     const played = G.seats.some((x) => x.hands.some((h) => !h.bust)) || dBJ;
-    st.rounds++;
+    if (played) { S.game.dR++; if (dBust) S.game.dB++; }
+    if (dBJ) S.game.dBJ++;
+    st.rounds++; S.game.rounds++; if (!S.game.modes.includes(S.mode)) S.game.modes.push(S.mode);
     if (played) { st.dRounds++; if (dBust) st.dBust++; st.dHist.push(dBust ? 1 : 0); if (st.dHist.length > 50) st.dHist.shift(); }
     S.chips = Math.round(S.chips * 100) / 100;
+    S.game.peak = Math.max(S.game.peak, S.chips); S.game.low = Math.min(S.game.low, S.chips);
     save(); G.cur = null; render();
     setMsg((dealerPeekBJ || dBJ ? '親はブラックジャック。 ' : (dBust ? (d22 ? '親は22でバスト(プッシュ)。 ' : '親はバスト。 ') : '親は' + D_.t + '。 ')) + '今回の損益: ' + (round > 0 ? '+' : '') + round);
     busy = false; render();
-    if (S.chips < 10) { gameOver(); return; }
+    if (S.chips < 10) { endGame('bust'); return; }
+    if (pos >= cutAt) { endGame('shoe'); return; }
     showDock('dReady'); $('dealBtn').textContent = '次のゲームを配る';
   }
-  function gameOver() {
-    busy = false; render(); showDock('dOver');
-    setMsg('持ち点がなくなりました。ゲーム終了です。'); setNote('成績は残っています。もう一度始めると、持ち点と成績が最初に戻ります。');
+  S.rankSort_label = () => ({ chips: '最終持ち点順', rate: '勝率順', streak: '連勝順' })[S.rankSort];
+  function recordGame(end) {
+    const g = S.game;
+    if (!g.rounds || g.recorded) return 0;
+    g.recorded = true;
+    const d = new Date(), z = (n) => (n < 10 ? '0' : '') + n;
+    const rec = { id: d.getTime(), at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()), chips: Math.max(0, S.chips), rounds: g.rounds, w: g.w, l: g.l, p: g.p, best: g.best, end, modes: g.modes.join(','), dR: g.dR, dB: g.dB, dBJ: g.dBJ, myBJ: g.myBJ, dbl: g.dbl, spl: g.spl, anyN: g.anyN, anyW: g.anyW, s3: g.s3, lbest: g.lbest, peak: g.peak, low: g.low };
+    S.rank.push(rec); S.lastRec = rec.id;
+    S.rank = S.rank.sort((a, b) => (b.chips - a.chips) || (b.id - a.id)).slice(0, 50);
+    save();
+    return fmtRank().findIndex((r) => r.id === rec.id) + 1;
+  }
+  function showModal(kind, pl) {
+    const g = S.game, net = S.chips - 1000, arr = fmtRank();
+    $('mTitle').textContent = 'ゲーム終了';
+    const row = (k, v) => '<div class="mr"><span>' + k + '</span><b>' + v + '</b></div>';
+    $('mBody').innerHTML = '<p class="mt">' + (kind === 'bust' ? '持ち点がなくなりました。' : (kind === 'shoe' ? 'カードを使い切りました(ワンセット終了)。' : 'ここでゲームを終了しました。')) + '<br>お疲れさまでした。結果はランキングに記録されました。</p>' +
+      row('最終持ち点', S.chips.toLocaleString('ja-JP') + '(' + (net > 0 ? '+' : '') + net + ')') +
+      (pl ? row('ランキング(' + S.rankSort_label() + ')', pl + '位 / ' + arr.length + '件中') : '') +
+      row('ゲーム数', g.rounds + '回') + row('勝-負-分', g.w + '-' + g.l + '-' + g.p) +
+      row('勝率(分け除く)', g.w + g.l ? Math.round((g.w / (g.w + g.l)) * 1000) / 10 + '%' : '-') +
+      row('最高連勝', (g.best || 0) + '連勝');
+    $('modal').hidden = false;
+  }
+  function endGame(kind, silent) {
+    const pl = kind ? recordGame(kind) : 0;
+    S.ended = true; save(); busy = false; render(); showDock('dOver');
+    setMsg('ゲーム終了です。'); setNote(pl ? 'ランキングに記録しました(' + S.rankSort_label() + 'で' + pl + '位)。' : '「新しいゲームを始める」を押すと、持ち点1,000から始まります。');
+    if (!silent && kind) showModal(kind, pl);
   }
   function resetAll() {
-    S.chips = S.start; S.stats = freshStats(); G = null; setMsg('持ち点を ' + S.start + ' に戻しました。「配る」で始めます。'); setNote('');
+    newShoe(); S.chips = START; S.ended = false; S.stats = freshStats(); S.game = freshGame(); G = null; $('modal').hidden = true; setMsg('持ち点 ' + START.toLocaleString('ja-JP') + ' から新しいゲームを始めます。「配る」で始めます。'); setNote('');
     save(); render(); showDock('dReady'); $('dealBtn').textContent = '配る';
   }
 
@@ -633,7 +743,8 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   bindSeg('decksSeg', (v) => { S.decks = Number(v); shoe = []; });
   bindSeg('h17Seg', (v) => { S.h17 = Number(v); });
   bindSeg('guideSeg', (v) => { S.guide = Number(v); });
-  bindSeg('startSeg', (v) => { S.start = Number(v); S.chips = S.start; S.stats = freshStats(); G = null; setMsg('持ち点を ' + S.start + ' にしました(成績もリセット)。'); showDock('dReady'); });
+  bindSeg('rankSeg', (v) => { S.rankSort = v; });
+  $('rank').addEventListener('click', (e) => { const tr = e.target.closest('tr.rr'); if (!tr) return; const id = Number(tr.dataset.id); openRank = openRank === id ? 0 : id; renderRank(); });
   bindSeg('oddsSeg', (v) => { S.odds = Number(v); });
   bindSeg('nSeg', (v) => {
     const n = Number(v);
@@ -662,6 +773,17 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   $('dealBtn').addEventListener('click', startRound);
   $('ptsReset').addEventListener('click', () => { if (!busy) resetAll(); });
   $('restartBtn').addEventListener('click', resetAll);
+  $('cashBtn').addEventListener('click', () => {
+    if (busy || !S.game.rounds) return;
+    endGame('cash');
+  });
+  $('mNew').addEventListener('click', () => { $('modal').hidden = true; resetAll(); });
+  $('mRank').addEventListener('click', () => { $('modal').hidden = true; openRank = S.lastRec || 0; renderRank(); const el = $('rank'); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); });
+  let clearArm = 0;
+  $('rankClear').addEventListener('click', () => {
+    if (!clearArm) { clearArm = 1; $('rankClear').textContent = 'もう一度押すと、ランキングが消えます'; setTimeout(() => { clearArm = 0; $('rankClear').textContent = 'ランキングを消す'; }, 4000); return; }
+    clearArm = 0; S.rank = []; S.lastRec = 0; save(); render(); $('rankClear').textContent = 'ランキングを消す';
+  });
   $('anyTog').addEventListener('click', () => { if (!busy) { S.any = S.any ? 0 : 1; save(); render(); } });
   $('obUp').addEventListener('click', () => { if (!busy) { S.obet = Math.min(1000, S.obet + 10); save(); render(); } });
   $('obDn').addEventListener('click', () => { if (!busy) { S.obet = Math.max(10, S.obet - 10); save(); render(); } });
@@ -670,8 +792,8 @@ details summary { cursor: pointer; font-size: 14px; font-weight: 700; }
   document.querySelectorAll('#dAct button[data-a], #dIns button[data-a]').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) act(b.dataset.a); }));
   $('hintBtn').addEventListener('click', () => { if (G && G.rec) setNote('おすすめ: ' + ANAME[G.rec.best]); });
 
-  if (S.chips < 10) gameOver(); else { showDock('dReady'); setMsg('「配る」を押すと始まります。'); render(); }
-  window.__bj = { S, get G() { return G; }, setFast(v) { fast = !!v; }, force(a) { forced = a.slice(); }, mkSolver, total, solver, act, startRound };
+  if (S.ended || S.chips < 10) endGame(S.game.recorded ? null : (S.game.rounds ? 'bust' : null), true); else { showDock('dReady'); setMsg('「配る」を押すと始まります。'); render(); }
+  window.__bj = { toCut() { if (!shoe.length) newShoe(); pos = cutAt - 2; }, S, get G() { return G; }, setFast(v) { fast = !!v; }, force(a) { forced = a.slice(); }, mkSolver, total, solver, act, startRound };
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* offline mode unavailable */ }); }); }
 })();
 </script>
