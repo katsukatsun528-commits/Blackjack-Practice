@@ -1,6 +1,6 @@
-// Offline cache for the Baccarat apps. After the first online visit each app opens without a connection.
+// Offline cache. After the first online visit the app opens without a connection.
 // The CACHE name changes automatically with the page content.
-const CACHE = 'bj-prac-v1-8c81f126';
+const CACHE = 'bj-prac-v1-2076ac0c';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
